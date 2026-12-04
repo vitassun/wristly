@@ -125,6 +125,30 @@ test("unknown model tools fail without execution", async () => {
   assert.equal(result.at(-1)?.name, "error");
 });
 
+test("multiple parallel web_search calls execute only the first valid query cleanly", async () => {
+  let models = 0, searches = 0;
+  const mock = fetcher((url, init) => {
+    if (url === "https://api.tavily.com/search") {
+      searches++;
+      assert.equal(JSON.parse(String(init?.body)).query, "bc");
+      return Response.json({ results: [{ title: "BC", url: "https://bc.example", content: "含义" }] });
+    }
+    models++;
+    if (models === 1) return new Response(frames(
+      { choices: [{ delta: { tool_calls: [
+        { index: 0, id: "call_1", function: { name: "web_search", arguments: '{"query":"bc"}' } },
+        { index: 1, id: "call_2", function: { name: "web_search", arguments: '{"query":"bc 意思"}' } }
+      ] } }] }, "[DONE]"));
+    const input = JSON.parse(String(init?.body));
+    assert.equal(input.messages.at(-2).tool_calls.length, 1);
+    assert.equal(input.messages.at(-1).tool_call_id, "call_1");
+    return new Response(frames(delta("bc 常见含义…"), "[DONE]"));
+  });
+  const result = await events(chat([{ role: "user", content: "你查一下 bc" }], env, new AbortController().signal, mock));
+  assert.equal(models, 2); assert.equal(searches, 1);
+  assert.deepEqual(result.map(e => e.name), ["status", "sources", "delta", "done"]);
+});
+
 test("search failure is explicit", async () => {
   await assert.rejects(search("x", env, new AbortController().signal, fetcher(() => new Response("denied", { status: 429 }))), /搜索服务/);
 });

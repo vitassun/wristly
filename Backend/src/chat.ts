@@ -94,7 +94,7 @@ export function chat(messages: Message[], env: Env, requestSignal: AbortSignal, 
               send("delta", { text: delta.content });
             }
             for (const part of delta?.tool_calls ?? []) {
-              if (!Number.isInteger(part.index) || part.index < 0 || part.index > 2) throw new APIError(502, "模型工具请求超限");
+              if (!Number.isInteger(part.index) || part.index < 0 || part.index > 7) throw new APIError(502, "模型工具请求超限");
               const call = calls.get(part.index) ?? { id: "", type: "function" as const, function: { name: "", arguments: "" } };
               call.id += part.id ?? "";
               call.function.name += part.function?.name ?? "";
@@ -109,17 +109,30 @@ export function chat(messages: Message[], env: Env, requestSignal: AbortSignal, 
             if (!text.trim()) throw new APIError(502, "模型没有返回文字");
             send("done", {}); break;
           }
-          if (round !== 0 || calls.size !== 1) throw new APIError(502, "模型工具请求不受支持");
-          const call = [...calls.values()][0];
-          if (call.function.name !== "web_search" || !call.id) throw new APIError(502, "未知工具");
-          let query: unknown;
-          try { query = JSON.parse(call.function.arguments).query; } catch { throw new APIError(502, "搜索参数无效"); }
-          if (typeof query !== "string" || !query.trim() || query.length > 500) throw new APIError(502, "搜索参数无效");
+          if (round !== 0) {
+            if (text.trim()) { send("done", {}); break; }
+            throw new APIError(502, "模型工具请求不受支持");
+          }
+          const ordered = [...calls.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c);
+          if (ordered.some(c => c.function.name !== "web_search" || !c.id)) throw new APIError(502, "未知工具");
+          // Some models ignore parallel_tool_calls: false and emit multiple web_search calls.
+          // Execute the first valid query to keep latency and search quota bounded to one search.
+          let chosen: { call: typeof ordered[number]; query: string } | undefined;
+          for (const candidate of ordered) {
+            try {
+              const q = JSON.parse(candidate.function.arguments).query;
+              if (typeof q === "string" && q.trim() && q.length <= 500) {
+                chosen = { call: candidate, query: q.trim() };
+                break;
+              }
+            } catch { /* try next candidate */ }
+          }
+          if (!chosen) throw new APIError(502, "搜索参数无效");
           send("status", { text: "正在搜索…" });
-          const sources = await search(query, env, signal, fetcher);
+          const sources = await search(chosen.query, env, signal, fetcher);
           send("sources", { sources });
-          conversation.push({ role: "assistant", content: text || null, tool_calls: [call] },
-            { role: "tool", tool_call_id: call.id, content: JSON.stringify(sources) });
+          conversation.push({ role: "assistant", content: text || null, tool_calls: [chosen.call] },
+            { role: "tool", tool_call_id: chosen.call.id, content: JSON.stringify(sources) });
         }
       } catch (error) {
         send("error", { message: error instanceof APIError ? error.message : "连接中断或服务超时，请重试" });
