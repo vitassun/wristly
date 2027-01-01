@@ -21,6 +21,11 @@ if [[ ${ios_sdk_version%%.*} -lt 27 ]]; then
 fi
 
 xcodegen generate --spec project.yml | tee build/project-generation.log
+if [[ -n "${DEFAULT_BACKEND_URL:-}" ]]; then
+  /usr/libexec/PlistBuddy -c "Delete :WristlyDefaultBackendURL" WatchApp/Resources/Info.plist 2>/dev/null || true
+  /usr/libexec/PlistBuddy -c "Add :WristlyDefaultBackendURL string $DEFAULT_BACKEND_URL" WatchApp/Resources/Info.plist
+  echo "Bundled default backend URL: configured" | tee build/bundled-endpoint.log
+fi
 swift test --parallel 2>&1 | tee build/swift-tests.log
 
 # 1. Unsigned watchOS Simulator build (fast verification of WatchApp target).

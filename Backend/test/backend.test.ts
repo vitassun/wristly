@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import worker, { authorized, RateLimiter } from "../src/index.ts";
-import { chat, history, search } from "../src/chat.ts";
+import { chat, chatMode, history, search } from "../src/chat.ts";
 import { readJSON, sseData } from "../src/http.ts";
 import { decodeFrame, frame, initFrame } from "../src/asr-protocol.ts";
 import { asrConnection } from "../src/asr.ts";
@@ -147,6 +147,21 @@ test("multiple parallel web_search calls execute only the first valid query clea
   const result = await events(chat([{ role: "user", content: "你查一下 bc" }], env, new AbortController().signal, mock));
   assert.equal(models, 2); assert.equal(searches, 1);
   assert.deepEqual(result.map(e => e.name), ["status", "sources", "delta", "done"]);
+});
+
+test("translate mode uses dictionary/translation prompt without web_search tools", async () => {
+  assert.equal(chatMode({}), "chat");
+  assert.equal(chatMode({ mode: "translate" }), "translate");
+  assert.throws(() => chatMode({ mode: "invalid" }));
+  const result = await events(chat([{ role: "user", content: "ephemeral" }], env, new AbortController().signal,
+    fetcher((_url, init) => {
+      const payload = JSON.parse(String(init?.body));
+      assert.equal(payload.max_tokens, 800);
+      assert.equal(payload.tools, undefined);
+      assert.match(payload.messages[0].content, /词典与翻译引擎/);
+      return new Response(frames(delta("/ɪˈfem.ər.əl/ 短暂的"), "[DONE]"));
+    }), "translate"));
+  assert.deepEqual(result.map(e => e.name), ["delta", "done"]);
 });
 
 test("search failure is explicit", async () => {

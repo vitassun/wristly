@@ -6,6 +6,11 @@ struct ChatEvent: Decodable {
     var sources: [SourceLink]?
 }
 
+private struct ChatRequest: Encodable {
+    var messages: [WireMessage]
+    var mode: String
+}
+
 struct ChatAPI {
     // Default configuration with caches/cookies disabled and fast failure (waitsForConnectivity = false)
     // so watchOS never silently hangs for 100s when a route is stalled.
@@ -83,14 +88,14 @@ struct ChatAPI {
         }
     }
 
-    func stream(connection: Connection, messages: [WireMessage],
+    func stream(connection: Connection, messages: [WireMessage], mode: String = "chat",
                 onEvent: @MainActor (String, ChatEvent) -> Void) async throws {
         var request = connection.request("chat")
         request.httpMethod = "POST"
         request.assumesHTTP3Capable = false
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONEncoder().encode(["messages": messages])
+        request.httpBody = try JSONEncoder().encode(ChatRequest(messages: messages, mode: mode))
         let url = request.url ?? connection.baseURL
         let bytes: URLSession.AsyncBytes
         let response: URLResponse

@@ -7,9 +7,13 @@ final class SettingsStore: ObservableObject {
     @Published var endpoint: String
     @Published var token: String
     private static let account = "wristly.private-access"
+    private static let bundledEndpoint = (Bundle.main.object(forInfoDictionaryKey: "WristlyDefaultBackendURL") as? String)?
+        .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
     init() {
-        endpoint = UserDefaults.standard.string(forKey: "backendURL") ?? ""
+        let saved = UserDefaults.standard.string(forKey: "backendURL")?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        endpoint = saved.isEmpty ? Self.bundledEndpoint : saved
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                    kSecAttrService as String: Self.account, kSecAttrAccount as String: "owner",
                                    kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]

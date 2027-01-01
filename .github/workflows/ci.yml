@@ -53,6 +53,8 @@ jobs:
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
       - name: Core tests, watchOS simulator build, and unsigned companion IPA
+        env:
+          DEFAULT_BACKEND_URL: ${{ secrets.DEFAULT_BACKEND_URL }}
         run: bash scripts/build-watch.sh
       - uses: actions/upload-artifact@v4
         if: success()

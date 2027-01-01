@@ -12,6 +12,7 @@ export interface Env {
   RATE_LIMITER: DurableObjectNamespace;
 }
 export interface Message { role: "user" | "assistant"; content: string }
+export type ChatMode = "chat" | "translate";
 export interface Source { title: string; url: string; snippet: string }
 export type Fetcher = typeof fetch;
 export class APIError extends Error {

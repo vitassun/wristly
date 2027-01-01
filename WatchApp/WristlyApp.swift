@@ -4,6 +4,12 @@ import SwiftUI
 struct WristlyApp: App {
     @StateObject private var settings = SettingsStore()
     var body: some Scene {
-        WindowGroup { NavigationStack { ChatView() }.environmentObject(settings) }
+        WindowGroup {
+            TabView {
+                NavigationStack { ChatView() }
+                NavigationStack { TranslateView() }
+            }
+            .environmentObject(settings)
+        }
     }
 }

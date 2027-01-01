@@ -1,6 +1,6 @@
 import { APIError, type Env } from "./types.ts";
 import { readJSON } from "./http.ts";
-import { chat, history } from "./chat.ts";
+import { chat, chatMode, history } from "./chat.ts";
 import { asr } from "./asr.ts";
 
 export async function authorized(request: Request, token?: string): Promise<boolean> {
@@ -33,7 +33,8 @@ export default {
       if (!limit.ok) return new Response(limit.body, { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "60" } });
       if (path === "/chat") {
         if (!env.LLM_API_KEY || !env.LLM_MODEL) throw new APIError(503, "尚未配置模型服务");
-        return chat(history(await readJSON(request)), env, request.signal);
+        const payload = await readJSON(request);
+        return chat(history(payload), env, request.signal, fetch, chatMode(payload));
       }
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") throw new APIError(426, "需要 WebSocket");
       return await asr(env);
